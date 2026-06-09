@@ -86,7 +86,66 @@ PLANTILLA_UI = """
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Gincana FICA - Arquitectura</title>
-    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        // Coordenadas aproximadas de la Universidad Central del Ecuador (Quito)
+        const UCE_LAT = -0.2003; 
+        const UCE_LON = -78.5042;
+        const RADIO_PERMITIDO = 300; // Margen de 300 metros
+
+        // Implementación de la Fórmula de Haversine
+        function calcularDistancia(lat1, lon1, lat2, lon2) {
+            const R = 6371e3; // Radio de la Tierra en metros
+            const phi1 = lat1 * Math.PI/180;
+            const phi2 = lat2 * Math.PI/180;
+            const deltaPhi = (lat2-lat1) * Math.PI/180;
+            const deltaLambda = (lon2-lon1) * Math.PI/180;
+
+            const a = Math.sin(deltaPhi/2) * Math.sin(deltaPhi/2) +
+                      Math.cos(phi1) * Math.cos(phi2) *
+                      Math.sin(deltaLambda/2) * Math.sin(deltaLambda/2);
+            const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+
+            return R * c; 
+        }
+
+        function verificarUbicacion() {
+            const btn = document.getElementById('btn-ubicacion');
+            const mensaje = document.getElementById('mensaje-gps');
+            
+            btn.innerText = "Buscando satélites...";
+            btn.disabled = true;
+
+            if (!navigator.geolocation) {
+                mensaje.innerText = "Tu navegador no soporta geolocalización.";
+                return;
+            }
+
+            navigator.geolocation.getCurrentPosition(
+                (position) => {
+                    const lat = position.coords.latitude;
+                    const lon = position.coords.longitude;
+                    const distancia = calcularDistancia(lat, lon, UCE_LAT, UCE_LON);
+
+                    if (distancia <= RADIO_PERMITIDO) {
+                        // Desbloquear el juego
+                        document.getElementById('pantalla-bloqueo').classList.add('hidden');
+                        document.getElementById('contenido-juego').classList.remove('hidden');
+                    } else {
+                        mensaje.innerHTML = `Estás a <b>${Math.round(distancia)} metros</b> del objetivo. <br>¡Debes estar físicamente en la Facultad para escanear pistas!`;
+                        btn.innerText = "Reintentar Verificación";
+                        btn.disabled = false;
+                    }
+                },
+                (error) => {
+                    mensaje.innerText = "Error GPS: Asegúrate de dar permisos de ubicación y usar un enlace HTTPS.";
+                    btn.innerText = "Reintentar Verificación";
+                    btn.disabled = false;
+                },
+                { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+            );
+        }
+    </script>
 </head>
 <body class="bg-gray-50 text-gray-900 font-sans min-h-screen flex flex-col justify-between">
 
@@ -97,7 +156,18 @@ PLANTILLA_UI = """
 
     <main class="max-w-md mx-auto w-full p-4 flex-grow flex flex-col justify-center">
         
-        <div class="bg-white rounded-xl shadow-xl p-6 border border-gray-200">
+        <div id="pantalla-bloqueo" class="bg-white rounded-xl shadow-xl p-8 border border-gray-200 text-center">
+            <div class="text-5xl mb-4">📍</div>
+            <h2 class="text-xl font-bold mb-2">Verificación de Zona</h2>
+            <p class="text-sm text-gray-600 mb-6">Para interactuar con esta pista, debemos confirmar que te encuentras dentro del perímetro de la facultad.</p>
+            
+            <button id="btn-ubicacion" onclick="verificarUbicacion()" class="bg-amber-500 hover:bg-amber-600 text-white font-bold py-3 px-6 rounded-lg w-full transition-colors shadow-md">
+                Verificar mi ubicación
+            </button>
+            <p id="mensaje-gps" class="text-red-500 text-sm mt-4 font-medium h-10"></p>
+        </div>
+
+        <div id="contenido-juego" class="hidden bg-white rounded-xl shadow-xl p-6 border border-gray-200">
             
             <div class="flex justify-between items-center mb-6">
                 <span class="text-sm font-semibold uppercase tracking-wider text-gray-500">Progreso</span>
@@ -111,11 +181,9 @@ PLANTILLA_UI = """
                     <div class="text-5xl mb-4">🏆</div>
                     <h2 class="text-2xl font-extrabold text-green-600 mb-2">¡Reto Completado!</h2>
                     <p class="text-gray-600 text-sm mb-6">Han recuperado el plano arquitectónico perdido y desbloqueado la salida.</p>
-                    
                     <div class="bg-gray-100 p-4 rounded-lg text-left text-sm space-y-2">
                         <p class="font-medium text-gray-700">Resumen de la partida:</p>
                         <p>• Pistas adicionales usadas: <span class="font-bold text-amber-600">{{ estado.ayudas_solicitadas }}</span></p>
-                        <p class="text-xs text-gray-500 mt-2 italic text-center">Presenten esta pantalla a los organizadores para registrar su puntuación final.</p>
                     </div>
                 </div>
             {% else %}
@@ -138,9 +206,8 @@ PLANTILLA_UI = """
                 </div>
 
                 <div class="mt-8 pt-4 border-t border-gray-100 flex justify-center">
-                    <a href="/pedir_ayuda/{{ equipo_id }}" 
-                       class="text-xs font-bold text-gray-500 hover:text-amber-600 tracking-wide uppercase transition-colors bg-gray-100 hover:bg-amber-50 px-4 py-2 rounded-lg">
-                       🏳️ Solicitar Pista Adicional (Aplica Penalización)
+                    <a href="/pedir_ayuda/{{ equipo_id }}" class="text-xs font-bold text-gray-500 hover:text-amber-600 tracking-wide uppercase transition-colors bg-gray-100 hover:bg-amber-50 px-4 py-2 rounded-lg">
+                       🏳️ Solicitar Pista Adicional (Penalización)
                     </a>
                 </div>
             {% endif %}
@@ -155,7 +222,6 @@ PLANTILLA_UI = """
 </body>
 </html>
 """
-
 @app.route('/iniciar/<equipo_id>')
 def iniciar(equipo_id):
     estado = juego.registrar_equipo(equipo_id)
