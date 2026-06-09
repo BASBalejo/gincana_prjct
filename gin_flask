@@ -1,0 +1,140 @@
+from flask import Flask, jsonify
+from datetime import datetime
+
+app = Flask(__name__)
+
+class GincanaArquitectura:
+    def __init__(self):
+        self.equipos = {}
+        
+        # Diccionario con el flujo del juego, los acertijos y las ayudas
+        self.flujo_juego = {
+            1: {
+                "ubicacion": "Inicio",
+                "reto": "Descifra las coordenadas numéricas ocultas en el panel informativo del pasillo principal. Ellas te guiarán a tu próximo destino.",
+                "ayuda": "Penalización aceptada: Las coordenadas apuntan al lugar donde se guardan los libros."
+            },
+            2: {
+                "ubicacion": "Biblioteca",
+                "reto": "Encuentra el símbolo oculto en la portada del libro 'Historia de la Ciudad'. Este símbolo te dirá a qué taller ir.",
+                "ayuda": "Penalización aceptada: Busca un compás y una escuadra. El lugar es donde se construyen maquetas."
+            },
+            3: {
+                "ubicacion": "Talleres",
+                "reto": "Completa la figura geométrica proyectada en el patio interno para revelar un mensaje secreto.",
+                "ayuda": "Penalización aceptada: La sombra de la estructura a las 12:00 forma un triángulo rectángulo."
+            },
+            4: {
+                "ubicacion": "Patios internos",
+                "reto": "¡Has encontrado la ubicación del plano arquitectónico perdido! Dirígete a la salida en el corredor principal para escapar.",
+                "ayuda": "Penalización aceptada: La salida está frente a la secretaría."
+            }
+        }
+        self.total_estaciones = len(self.flujo_juego)
+
+    def registrar_equipo(self, equipo_id):
+        """Inicia el cronómetro y registra al equipo."""
+        if equipo_id not in self.equipos:
+            self.equipos[equipo_id] = {
+                'pista_actual': 1, 
+                'tiempo_inicio': datetime.now(),
+                'tiempo_fin': None,
+                'ayudas_solicitadas': 0,
+                'completado': False
+            }
+            # Se le entrega automáticamente la primera instrucción
+            return {"mensaje": "Juego iniciado", "primera_mision": self.flujo_juego[1]['reto']}
+        return {"error": "El equipo ya está registrado."}
+
+    def escanear_qr(self, equipo_id, qr_escaneado_id):
+        """
+        Lógica para validar si el QR escaneado es el correcto o incorrecto.
+        """
+        if equipo_id not in self.equipos:
+            return {"error": "Equipo no registrado."}
+
+        estado = self.equipos[equipo_id]
+
+        if estado['completado']:
+            return self._generar_resumen_final(equipo_id)
+
+        # VALIDACIÓN: ¿El QR escaneado es el que les toca?
+        # En la vida real, el QR 2 está en la Biblioteca, el 3 en Talleres, etc.
+        objetivo_actual = estado['pista_actual'] + 1 
+
+        if qr_escaneado_id == objetivo_actual:
+            # QR CORRECTO
+            estado['pista_actual'] = objetivo_actual
+            
+            # Verificar si era el último QR (Salida Final)
+            if estado['pista_actual'] == self.total_estaciones:
+                estado['completado'] = True
+                estado['tiempo_fin'] = datetime.now()
+                return self._generar_resumen_final(equipo_id)
+            else:
+                # Retorna el nuevo acertijo
+                nuevo_reto = self.flujo_juego[objetivo_actual]['reto']
+                return {
+                    "estado": "Correcto",
+                    "mensaje": f"¡Excelente! Has llegado a: {self.flujo_juego[objetivo_actual]['ubicacion']}",
+                    "siguiente_reto": nuevo_reto
+                }
+        
+        elif qr_escaneado_id <= estado['pista_actual']:
+            # Escaneó un QR que ya había pasado
+            return {"error": "Ya superaste esta estación. Concéntrate en tu objetivo actual."}
+        else:
+            # QR INCORRECTO (Se adelantaron o escaneron otro al azar)
+            return {"error": f"Lugar equivocado. Aún no tienes la información para estar aquí."}
+
+    def solicitar_ayuda(self, equipo_id):
+        """Suma una penalización y entrega una pista adicional."""
+        estado = self.equipos[equipo_id]
+        if not estado['completado']:
+            estado['ayudas_solicitadas'] += 1
+            # Se da la ayuda de la pista actual que están intentando resolver
+            pista_actual_id = estado['pista_actual']
+            return {"ayuda": self.flujo_juego[pista_actual_id]['ayuda']}
+        return {"error": "El juego ya terminó."}
+
+    def _generar_resumen_final(self, equipo_id):
+        """Calcula el puntaje final basado en tiempo y penalizaciones."""
+        estado = self.equipos[equipo_id]
+        
+        # Diferencia de tiempo en minutos
+        diferencia = estado['tiempo_fin'] - estado['tiempo_inicio']
+        minutos_reales = diferencia.total_seconds() / 60
+        
+        # Sistema de puntuación: 3 minutos de penalización por cada pista extra pedida
+        penalizacion = estado['ayudas_solicitadas'] * 3 
+        tiempo_final = minutos_reales + penalizacion
+        
+        return {
+            "estado": "¡CHALLENGE COMPLETADO!",
+            "plano_recuperado": True,
+            "estadisticas": {
+                "minutos_reales": round(minutos_reales, 2),
+                "ayudas_usadas": estado['ayudas_solicitadas'],
+                "minutos_penalizacion": penalizacion,
+                "TIEMPO_FINAL_COMPETENCIA": round(tiempo_final, 2)
+            }
+        }
+
+# --- Inicialización ---
+juego = GincanaArquitectura()
+
+# Rutas web para escanear y pedir pistas
+@app.route('/iniciar/<equipo_id>', methods=['GET'])
+def iniciar(equipo_id):
+    return jsonify(juego.registrar_equipo(equipo_id))
+
+@app.route('/escanear/<equipo_id>/<int:qr_id>', methods=['GET'])
+def escanear(equipo_id, qr_id):
+    return jsonify(juego.escanear_qr(equipo_id, qr_id))
+
+@app.route('/pedir_ayuda/<equipo_id>', methods=['GET'])
+def ayuda(equipo_id):
+    return jsonify(juego.solicitar_ayuda(equipo_id))
+
+if __name__ == '__main__':
+    app.run(debug=True)
