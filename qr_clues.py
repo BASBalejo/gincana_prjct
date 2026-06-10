@@ -2,19 +2,15 @@ import qrcode
 import os
 
 # --- CONFIGURACIÓN ---
-# Si estás en AWS, pon tu IP pública (ej: "http://54.210.xx.xx:5000")
-# Si vas a probar ngrok, pon la URL que te da ngrok (ej: "https://tu-url.ngrok-free.app")
-IP_SERVIDOR = "http://127.0.0.1:5000" 
+# Tu enlace seguro de ngrok que obtuviste en AWS
+IP_SERVIDOR = "https://overcook-agency-wriggle.ngrok-free.dev" 
 
-# El nombre del equipo para el cual estamos generando la ruta
-EQUIPO = "equipo_alfa"
-
-# Carpeta donde se guardarán las imágenes
+# Carpeta donde se guardarán las imágenes en tu computadora
 CARPETA_SALIDA = "QRs_Gincana"
 os.makedirs(CARPETA_SALIDA, exist_ok=True)
 
-# --- GENERACIÓN DE CÓDIGOS ---
-# Tenemos 4 estaciones en total según nuestro código
+# --- CONFIGURACIÓN DE ESTACIONES ---
+# Tenemos 4 estaciones en total según la lógica de nuestra aplicación
 estaciones = {
     1: "Punto_Partida",
     2: "Biblioteca",
@@ -22,21 +18,22 @@ estaciones = {
     4: "Patios_Internos"
 }
 
+# --- GENERACIÓN DE CÓDIGOS ---
 for numero_pista, lugar in estaciones.items():
-    # Construimos la URL exacta que irá dentro del QR
-    url = f"{IP_SERVIDOR}/escanear/{EQUIPO}/{numero_pista}"
+    # Construimos la URL exacta y genérica que irá dentro del QR
+    url = f"{IP_SERVIDOR}/escanear/{numero_pista}"
     
     # Configuramos el diseño del QR
     qr = qrcode.QRCode(
         version=1,
-        error_correction=qrcode.constants.ERROR_CORRECT_H, # Alta corrección (útil si se ensucia el papel)
+        error_correction=qrcode.constants.ERROR_CORRECT_H, # Alta corrección (útil si se dobla o ensucia el papel)
         box_size=10,
         border=4,
     )
     qr.add_data(url)
     qr.make(fit=True)
 
-    # Creamos la imagen
+    # Creamos la imagen en blanco y negro
     imagen = qr.make_image(fill_color="black", back_color="white")
     
     # Guardamos el archivo con un nombre claro para que no te confundas al imprimirlos
